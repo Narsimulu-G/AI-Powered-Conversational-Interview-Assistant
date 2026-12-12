@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Interview Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        'inter': ['Inter', 'sans-serif'],
+                        'space': ['Space Grotesk', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        .subject-btn.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-color: #667eea;
+            box-shadow: 0 0 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .subject-btn:hover:not(.active) {
+            transform: translateX(4px);
+        }
+
+        .subject-btn span { color: #344054 !important; }
+
+        .recording-active {
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5);
+            }
+            70% {
+                box-shadow: 0 0 0 20px rgba(239, 68, 68, 0);
+            }
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .gradient-text {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .gradient-heading {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .glow-border {
+            box-shadow: 0 0 30px rgba(102, 126, 234, 0.2);
+        }
+
+        .sidebar-gradient {
+            background: linear-gradient(180deg, #0a0a0a 0%, #000000 100%);
+        }
+
+        :root {
+            color-scheme: light;
+            --ink: #172033;
+            --muted: #718096;
+            --line: #e6eaf1;
+            --accent: #5b5ce2;
+            --accent-soft: #f1f0ff;
+        }
+
+        body {
+            background: #f4f6fa !important;
+            color: var(--ink) !important;
+            font-family: 'Inter', sans-serif;
+        }
+
+        body > div.min-h-screen.flex {
+            display: grid !important;
+            grid-template-columns: 264px minmax(0, 1fr);
+            min-height: 100vh;
+            max-width: 1600px;
+            margin: 0 auto;
+            background: #f8f9fc;
+        }
+
+        aside.sidebar-gradient {
+            width: auto !important;
+            padding: 30px 20px !important;
+            background: #fff !important;
+            border-right: 1px solid var(--line) !important;
+            border-bottom: 0 !important;
+        }
+
+        aside .mb-8 { margin-bottom: 42px !important; }
+        aside .mb-8 span { font-size: 20px !important; white-space: nowrap; }
+        aside .mb-8 > div:first-child { width: 44px !important; height: 44px !important; flex: 0 0 44px; }
+        aside .gradient-heading {
+            background: none;
+            color: var(--ink);
+            -webkit-text-fill-color: currentColor;
+        }
+
+        aside h3 {
+            color: #9aa3b2 !important;
+            letter-spacing: .13em !important;
+            font-size: 10px !important;
+            margin-bottom: 12px !important;
+        }
+
+        aside .flex.flex-row {
+            display: flex !important;
+            flex-direction: column !important;
+            overflow: visible !important;
+        }
+
+        .subject-btn {
+            width: 100%;
+            min-height: 52px;
+            padding: 8px 10px !important;
+            background: transparent !important;
+            border: 1px solid transparent !important;
+            border-radius: 13px !important;
+            transition: background .18s ease, border-color .18s ease, transform .18s ease !important;
+        }
+
+        .subject-btn:hover:not(.active) {
+            background: #f6f7fb !important;
+            border-color: #eef0f5 !important;
+            transform: translateX(2px);
+        }
+
+        .subject-btn.active {
+            background: var(--accent-soft) !important;
+            border-color: #dfddff !important;
+            box-shadow: none !important;
+        }
+
+        .subject-btn.active span { color: #4141b7 !important; }
+
+        main.flex-1 {
+            width: auto !important;
+            min-width: 0;
+            background: #f8f9fc !important;
+        }
+
+        main > header {
+            padding: 24px 36px 20px !important;
+            background: rgba(255,255,255,.88);
+            border-bottom: 1px solid var(--line) !important;
+        }
+
+        main > header .text-center {
+            max-width: 1120px;
+            text-align: left;
+        }
+
+        main > header h1 {
+            margin-bottom: 6px !important;
+            font-size: clamp(25px, 3vw, 34px) !important;
+            line-height: 1.2;
+            letter-spacing: -.04em !important;
+        }
+
+        main > header .gradient-text {
+            background: none;
+            color: var(--ink);
+            -webkit-text-fill-color: currentColor;
+        }
+
+        main > header p {
+            color: var(--muted) !important;
+            font-size: 14px !important;
+            font-weight: 400 !important;
+        }
+
+        main > .flex-1 {
+            width: 100%;
+            max-width: 1120px;
+            margin: 0 auto;
+            padding: 24px 36px !important;
+        }
+
+        #welcomeState {
+            min-height: 64vh;
+            padding: 48px 24px !important;
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 24px;
+            box-shadow: 0 16px 42px rgba(25, 35, 60, .045);
+        }
+
+        #welcomeState > div:first-child {
+            width: 76px !important;
+            height: 76px !important;
+            margin-bottom: 22px !important;
+            background: var(--accent-soft) !important;
+            border-color: #e4e2ff !important;
+            box-shadow: none !important;
+        }
+
+        #welcomeState > div:first-child i { color: var(--accent) !important; font-size: 27px !important; }
+        #welcomeState h2 { background: none; color: var(--ink); -webkit-text-fill-color: currentColor; }
+        #welcomeState p { color: var(--muted) !important; }
+
+        #interviewState {
+            max-width: 920px;
+            margin: 0 auto;
+            padding: 24px 32px 26px;
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 24px;
+            box-shadow: 0 18px 50px rgba(25, 35, 60, .055);
+        }
+
+        #interviewState > div:first-child { margin-bottom: 18px !important; }
+        #subjectBadge {
+            padding: 7px 12px !important;
+            color: #4545b5 !important;
+            background: var(--accent-soft) !important;
+            border: 1px solid #e3e1ff;
+            border-radius: 999px !important;
+            box-shadow: none !important;
+            font-size: 12px !important;
+        }
+
+        #questionNum { color: #4141b7 !important; }
+        #interviewState > div:first-child > span:last-child { color: var(--muted) !important; font-size: 13px !important; }
+        #interviewState > div:nth-child(2) {
+            flex-direction: row !important;
+            justify-content: flex-start !important;
+            gap: 12px;
+            margin-bottom: 16px !important;
+        }
+        #interviewState > div:nth-child(2) > div {
+            width: 54px !important;
+            height: 54px !important;
+            margin-bottom: 0 !important;
+            border: 3px solid #fff !important;
+            box-shadow: 0 0 0 1px var(--line), 0 8px 22px rgba(31, 41, 65, .12) !important;
+        }
+
+        #interviewState > div:nth-child(2) > p {
+            color: var(--ink) !important;
+            font-size: 14px !important;
+            font-weight: 600 !important;
+        }
+
+        #interviewState > div:nth-child(3) { max-width: 100% !important; margin: 0 auto 24px !important; }
+        #speakingBubble:not(.hidden) {
+            display: inline-flex !important;
+            margin: 0 auto 16px;
+            padding: 9px 14px !important;
+            background: #f7f7ff !important;
+            border: 1px solid #e9e8ff !important;
+            border-radius: 999px !important;
+        }
+
+        #speakingBubble .flex.gap-2 { align-items: center; gap: 3px !important; }
+        #speakingBubble .flex.gap-2 > div {
+            width: 4px !important;
+            height: 13px !important;
+            border-radius: 9px;
+            animation: voiceWave .72s ease-in-out infinite alternate !important;
+        }
+        #speakingBubble .flex.gap-2 > div:nth-child(2) { animation-delay: .18s !important; }
+        #speakingBubble .flex.gap-2 > div:nth-child(3) { animation-delay: .36s !important; }
+        #speakingBubble span { color: #5554a6 !important; font-size: 12px !important; margin-left: 7px !important; }
+
+        @keyframes voiceWave {
+            from { transform: scaleY(.55); opacity: .65; }
+            to { transform: scaleY(1.15); opacity: 1; }
+        }
+
+        #interviewerMessage {
+            max-width: 100% !important;
+            margin: 0 auto;
+            padding: 18px 24px;
+            color: #253047 !important;
+            background: #f7f8fb;
+            border: 1px solid #edf0f5;
+            border-radius: 18px;
+            font-size: clamp(16px, 1.8vw, 19px) !important;
+            line-height: 1.75 !important;
+            text-align: center !important;
+        }
+
+        #assistantAudio { display: none !important; }
+        #recordBtn {
+            width: 58px !important;
+            height: 58px !important;
+            color: #fff !important;
+            background: var(--accent) !important;
+            border: 0 !important;
+            box-shadow: 0 8px 20px rgba(91, 92, 226, .22);
+        }
+
+        #recordBtn:hover:not(:disabled) { background: #4c4dcc !important; transform: translateY(-1px); }
+        #recordBtn:disabled { background: #a7a8d4 !important; }
+        #recordingStatus { color: var(--muted) !important; font-size: 12px !important; }
+        #toggleTypedAnswerBtn { padding: 3px 6px; }
+        #toggleTypedAnswerBtn:hover { text-decoration: underline; }
+        #typedAnswerArea { padding: 20px; background: #fbfcfe; border: 1px solid var(--line); border-radius: 16px; }
+        #typedAnswerArea label { color: #526078 !important; }
+        #typedAnswer {
+            background: #fff !important;
+            color: var(--ink) !important;
+            border-color: #dce2eb !important;
+            border-radius: 12px !important;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        #submitTypedAnswerBtn, #startInterviewBtn, #submitBtn, #getFeedbackBtn, #newInterviewBtn {
+            background: var(--accent) !important;
+            color: #fff !important;
+            border: 0 !important;
+            border-radius: 11px !important;
+            box-shadow: none !important;
+            font-weight: 600 !important;
+        }
+
+        #submitTypedAnswerBtn:hover:not(:disabled), #startInterviewBtn:hover, #submitBtn:hover, #getFeedbackBtn:hover, #newInterviewBtn:hover { background: #4c4dcc !important; }
+        #endInterviewBtn { color: #667085 !important; border-color: #dce2eb !important; border-radius: 10px !important; }
+        #feedbackSection { border-color: var(--line) !important; }
+        #feedbackText, #improvementText { color: #344054 !important; }
+        button:focus-visible, textarea:focus-visible { outline: 3px solid rgba(91, 92, 226, .28); outline-offset: 2px; }
+
+        @media (max-width: 700px) {
+            body > div.min-h-screen.flex { display: flex !important; flex-direction: column !important; }
+            aside.sidebar-gradient { padding: 18px 20px !important; }
+            aside .mb-8 { margin-bottom: 18px !important; }
+            aside .flex.flex-row { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible !important; }
+            .subject-btn { min-width: 0 !important; white-space: normal !important; }
+            main > header { padding: 22px !important; }
+            main > .flex-1 { padding: 18px !important; }
+            #interviewState { padding: 24px 18px; border-radius: 18px; }
+        }
+
+        @media (max-width: 480px) {
+            aside .flex.flex-row { grid-template-columns: 1fr 1fr; gap: 6px !important; }
+            .subject-btn { gap: 8px !important; padding: 7px !important; }
+            .subject-btn > div { width: 32px !important; height: 32px !important; }
+            .subject-btn span { font-size: 12px !important; }
+            #interviewState > div:first-child { align-items: flex-start !important; }
+            #interviewerMessage { padding: 18px 16px; }
+        }
+    </style>
+</head>
+
+<body class="min-h-screen text-slate-900 font-inter">
+
+    <div class="min-h-screen flex flex-col lg:flex-row">
+
+        <!-- Sidebar - 1/5 width on large screens -->
+        <aside class="w-full lg:w-1/5 sidebar-gradient border-b lg:border-b-0 lg:border-r border-zinc-800/50 p-4 lg:p-6 flex flex-col">
+            
+            <!-- Logo -->
+            <div class="flex items-center gap-3 mb-8">
+                <div class="w-12 h-12 bg-gradient-to-br from-[#667eea] to-[#764ba2] rounded-xl flex items-center justify-center shadow-lg shadow-purple-500/30">
+                    <i class="fas fa-robot text-white text-xl"></i>
+                </div>
+                <span class="font-space font-bold text-2xl tracking-tight gradient-heading">Interview Coach</span>
+            </div>
+
+            <!-- Topic Label -->
+            <h3 class="text-gray-400 text-xs font-semibold uppercase tracking-widest mb-3">Select Topic</h3>
+
+            <!-- Subject Buttons -->
+            <div class="flex flex-row lg:flex-col gap-2 overflow-x-auto lg:overflow-x-visible pb-2 lg:pb-0">
+                <button class="subject-btn flex items-center gap-3 bg-zinc-900/30 hover:bg-zinc-800/50 border border-zinc-700/50 hover:border-zinc-500 rounded-xl p-3 transition-all duration-300 text-left whitespace-nowrap flex-shrink-0" data-subject="Self Introduction">
+                    <div class="w-9 h-9 bg-blue-500/20 rounded-lg flex items-center justify-center">
+                        <i class="fas fa-user text-blue-400"></i>
+                    </div>
+                    <span class="font-medium text-sm text-white">Self Introduction</span>
+                </button>
+
+                <button class="subject-btn flex items-center gap-3 bg-zinc-900/30 hover:bg-zinc-800/50 border border-zinc-700/50 hover:border-zinc-500 rounded-xl p-3 transition-all duration-300 text-left whitespace-nowrap flex-shrink-0" data-subject="Generative AI">
+                    <div class="w-9 h-9 bg-purple-500/20 rounded-lg flex items-center justify-center">
+                        <i class="fas fa-brain text-purple-400"></i>
+                    </div>
+                    <span class="font-medium text-sm text-white">Generative AI</span>
+                </button>
+
+                <button class="subject-btn flex items-center gap-3 bg-zinc-900/30 hover:bg-zinc-800/50 border border-zinc-700/50 hover:border-zinc-500 rounded-xl p-3 transition-all duration-300 text-left whitespace-nowrap flex-shrink-0" data-subject="Python">
+                    <div class="w-9 h-9 bg-yellow-500/20 rounded-lg flex items-center justify-center">
+                        <i class="fab fa-python text-yellow-400"></i>
+                    </div>
+                    <span class="font-medium text-sm text-white">Python</span>
+                </button>
+
+                <button class="subject-btn flex items-center gap-3 bg-zinc-900/30 hover:bg-zinc-800/50 border border-zinc-700/50 hover:border-zinc-500 rounded-xl p-3 transition-all duration-300 text-left whitespace-nowrap flex-shrink-0" data-subject="English">
+                    <div class="w-9 h-9 bg-green-500/20 rounded-lg flex items-center justify-center">
+                        <i class="fas fa-language text-green-400"></i>
+                    </div>
+                    <span class="font-medium text-sm text-white">English</span>
+                </button>
+
+                <button class="subject-btn flex items-center gap-3 bg-zinc-900/30 hover:bg-zinc-800/50 border border-zinc-700/50 hover:border-zinc-500 rounded-xl p-3 transition-all duration-300 text-left whitespace-nowrap flex-shrink-0" data-subject="HTML">
+                    <div class="w-9 h-9 bg-orange-500/20 rounded-lg flex items-center justify-center">
+                        <i class="fab fa-html5 text-orange-400"></i>
+                    </div>
+                    <span class="font-medium text-sm text-white">HTML</span>
+                </button>
+
+                <button class="subject-btn flex items-center gap-3 bg-zinc-900/30 hover:bg-zinc-800/50 border border-zinc-700/50 hover:border-zinc-500 rounded-xl p-3 transition-all duration-300 text-left whitespace-nowrap flex-shrink-0" data-subject="CSS">
+                    <div class="w-9 h-9 bg-blue-500/20 rounded-lg flex items-center justify-center">
+                        <i class="fab fa-css3-alt text-blue-400"></i>
+                    </div>
+                    <span class="font-medium text-sm text-white">CSS</span>
+                </button>
+            </div>
+
+            <!-- Footer -->
+            <div class="mt-auto pt-6 hidden lg:block">
+                <p class="text-zinc-500 text-xs">Powered by AI</p>
+            </div>
+        </aside>
+
+        <!-- Main Content - 4/5 width on large screens -->
+        <main class="flex-1 lg:w-4/5 flex flex-col bg-black">
+            
+            <!-- Header - Centered -->
+            <header class="px-4 lg:px-8 py-6 lg:py-8 border-b border-zinc-800/50">
+                <div class="text-center max-w-3xl mx-auto">
+                    <h1 class="font-space font-bold text-3xl lg:text-5xl xl:text-6xl tracking-tight mb-3">
+                        <span class="gradient-text">Interview practice, made personal.</span>
+                    </h1>
+                    <p class="text-gray-300 text-base lg:text-lg font-light">A focused space to build confidence, one question at a time.</p>
+                </div>
+            </header>
+
+            <!-- Content Area -->
+            <div class="flex-1 p-4 lg:p-8 overflow-y-auto">
+
+                <!-- Welcome Screen -->
+                <div id="welcomeState" class="h-full flex flex-col items-center justify-center text-center py-8">
+                    <div class="w-28 h-28 lg:w-36 lg:h-36 bg-gradient-to-br from-zinc-800/50 to-zinc-900/50 rounded-full flex items-center justify-center mb-6 border border-zinc-700/30 glow-border">
+                        <i class="fas fa-microphone text-4xl lg:text-5xl text-zinc-400"></i>
+                    </div>
+                    <h2 class="font-space text-2xl lg:text-3xl font-bold gradient-heading mb-3">Ready to Practice?</h2>
+                    <p class="text-gray-400 text-base lg:text-lg">Select a topic from the sidebar to begin</p>
+                </div>
+
+                <!-- Interview Screen -->
+                <div id="interviewState" class="hidden">
+                    
+                    <!-- Subject Badge and Question Counter -->
+                    <div class="flex flex-col sm:flex-row justify-between items-center gap-4 mb-6">
+                        <div class="flex items-center gap-3">
+                            <span id="subjectBadge" class="bg-gradient-to-r from-[#667eea] to-[#764ba2] text-white px-5 py-2 rounded-full font-semibold shadow-lg">Python</span>
+                            <i id="subjectIcon" class="fab fa-python text-2xl text-yellow-400"></i>
+                        </div>
+                        <span class="text-gray-300 text-base font-medium">Question <span id="questionNum" class="text-white font-bold text-lg">1</span>/5</span>
+                    </div>
+
+                    <!-- Profile Image - Larger size -->
+                    <div class="flex flex-col items-center mb-6">
+                        <div class="w-44 h-44 lg:w-56 lg:h-56 xl:w-64 xl:h-64 rounded-full overflow-hidden border-4 border-zinc-700/50 mb-4 shadow-2xl">
+                            <img src="https://www.whiteroomstudio.com.sg/wordpress/wp-content/uploads/2021/10/professional-headshot-photography-linkedin-singapore-5.jpeg" alt="Natalie" class="w-full h-full object-cover">
+                        </div>
+                        <p class="text-gray-300 text-lg lg:text-xl font-medium">Natalie</p>
+                    </div>
+
+                    <!-- Speaking Bubble -->
+                    <div class="max-w-2xl mx-auto mb-6">
+                        <div id="speakingBubble" class="hidden flex justify-center items-center gap-3 p-5 bg-zinc-900/50 rounded-2xl border border-zinc-800/50">
+                            <div class="flex gap-2">
+                                <div class="w-3 h-3 bg-[#667eea] rounded-full animate-bounce" style="animation-delay: 0s;"></div>
+                                <div class="w-3 h-3 bg-[#764ba2] rounded-full animate-bounce" style="animation-delay: 0.2s;"></div>
+                                <div class="w-3 h-3 bg-[#f093fb] rounded-full animate-bounce" style="animation-delay: 0.4s;"></div>
+                            </div>
+                            <span class="text-gray-200 ml-2 font-medium">Natalie is speaking...</span>
+                        </div>
+
+                        <p id="interviewerMessage" class="hidden max-w-2xl text-left text-gray-200 text-base leading-relaxed" aria-live="polite"></p>
+                        <audio id="assistantAudio" class="hidden" preload="auto" aria-hidden="true"></audio>
+                    </div>
+
+                    <!-- Recording Controls -->
+                    <div class="flex flex-col items-center gap-4 mb-6">
+                        <!-- Start Interview Button / Record Button -->
+                        <button id="startInterviewBtn" class="bg-gradient-to-r from-[#667eea] to-[#764ba2] text-white px-8 py-3 rounded-full font-bold text-base hover:shadow-lg hover:shadow-purple-500/30 transition-all duration-300">
+                            Start Interview
+                        </button>
+                        
+                        <button id="recordBtn" disabled class="hidden w-20 h-20 lg:w-24 lg:h-24 rounded-full bg-zinc-800/80 text-gray-300 flex items-center justify-center transition-all duration-300 border-2 border-zinc-700/50 hover:border-zinc-500">
+                            <i id="micIcon" class="fas fa-microphone text-2xl lg:text-3xl"></i>
+                            <i id="stopIcon" class="fas fa-stop text-2xl lg:text-3xl hidden"></i>
+                        </button>
+                        <p id="recordingStatus" class="text-gray-400 text-base">Click Start Interview to begin</p>
+
+                        <button id="toggleTypedAnswerBtn" type="button" class="hidden text-sm font-medium text-indigo-600 hover:text-indigo-800">
+                            Type an answer instead
+                        </button>
+
+                        <div id="typedAnswerArea" class="hidden w-full max-w-xl text-left">
+                            <label for="typedAnswer" class="block text-sm font-medium text-gray-300 mb-2">Or type your answer</label>
+                            <textarea id="typedAnswer" rows="3" class="w-full rounded-xl border border-zinc-700 bg-zinc-900 p-3 text-gray-100 placeholder-gray-500 focus:border-purple-500 focus:outline-none" placeholder="Type your answer here..."></textarea>
+                            <button id="submitTypedAnswerBtn" type="button" disabled class="mt-3 bg-zinc-800 text-gray-200 px-5 py-2.5 rounded-xl border border-zinc-700 hover:border-purple-500 disabled:opacity-50">
+                                Submit typed answer
+                            </button>
+                        </div>
+
+                        <button id="submitBtn" disabled class="hidden bg-gradient-to-r from-[#667eea] to-[#764ba2] text-white px-8 py-3 rounded-full font-bold text-base hover:shadow-lg hover:shadow-purple-500/30 transition-all duration-300">
+                            Submit Answer
+                        </button>
+                    </div>
+
+                    <!-- End Interview Button -->
+                    <div class="text-center">
+                        <button id="endInterviewBtn" disabled class="border-2 border-zinc-700 text-gray-300 px-6 py-2.5 rounded-xl transition-all duration-300 hover:border-red-500/50 hover:text-red-400 font-medium text-sm">
+                            End Interview
+                        </button>
+                    </div>
+
+                    <!-- Feedback Section -->
+                    <div id="feedbackSection" class="hidden mt-10 pt-6 border-t border-zinc-800/50">
+                        
+                        <!-- Get Feedback Button -->
+                        <div id="getFeedbackArea" class="text-center mb-6">
+                            <p class="text-gray-300 mb-4 text-base">Interview completed!</p>
+                            <button id="getFeedbackBtn" class="bg-gradient-to-r from-[#667eea] via-[#764ba2] to-[#f093fb] text-white px-8 py-3 rounded-full font-bold text-base hover:opacity-90 transition-all duration-300 shadow-lg shadow-purple-500/30">
+                                Get Feedback
+                            </button>
+                        </div>
+
+                        <section class="mb-6 rounded-2xl border border-zinc-200 bg-slate-50 p-5" aria-labelledby="transcriptHeading">
+                            <h4 id="transcriptHeading" class="mb-4 flex items-center gap-2 text-lg font-bold text-slate-800">
+                                <i class="fas fa-comments text-indigo-500" aria-hidden="true"></i>
+                                Interview transcript
+                            </h4>
+                            <div id="transcriptList" class="space-y-3" aria-live="polite"></div>
+                        </section>
+
+                        <!-- Feedback Content -->
+                        <div id="feedbackContent" class="hidden max-w-xl mx-auto">
+                            
+                            <!-- Feedback Header -->
+                            <div class="flex flex-col sm:flex-row justify-between items-start gap-6 mb-6">
+                                <div>
+                                    <p class="text-gray-400 text-xs mb-1 uppercase tracking-wider">Detailed Feedback</p>
+                                    <h3 id="feedbackSubject" class="font-space text-2xl font-bold gradient-heading">Subject</h3>
+                                </div>
+                                <div class="text-center">
+                                    <div class="relative w-24 h-24">
+                                        <svg class="w-24 h-24 transform -rotate-90">
+                                            <circle cx="48" cy="48" r="40" stroke="#27272a" stroke-width="5" fill="none" />
+                                            <circle id="scoreCircle" cx="48" cy="48" r="40" stroke="url(#scoreGradient)" stroke-width="5" fill="none" stroke-dasharray="251.2" stroke-dashoffset="251.2" stroke-linecap="round" class="transition-all duration-1000" />
+                                            <defs>
+                                                <linearGradient id="scoreGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                                                    <stop offset="0%" stop-color="#667eea" />
+                                                    <stop offset="100%" stop-color="#764ba2" />
+                                                </linearGradient>
+                                            </defs>
+                                        </svg>
+                                        <div class="absolute inset-0 flex flex-col items-center justify-center">
+                                            <span id="scoreValue" class="text-2xl font-bold text-white">0</span>
+                                            <span class="text-xs text-gray-400">/5</span>
+                                        </div>
+                                    </div>
+                                    <p class="text-xs text-gray-400 mt-1">Score</p>
+                                </div>
+                            </div>
+
+                            <!-- Feedback Cards -->
+                            <div class="space-y-4">
+                                <div class="bg-zinc-900/30 rounded-xl p-5 border border-zinc-800/50">
+                                    <h4 class="text-lg font-bold mb-2 flex items-center gap-2 gradient-heading">
+                                        <i class="fas fa-star text-yellow-400"></i>
+                                        Feedback
+                                    </h4>
+                                    <p id="feedbackText" class="text-gray-200 leading-relaxed text-sm"></p>
+                                </div>
+                                <div class="bg-zinc-900/30 rounded-xl p-5 border border-zinc-800/50">
+                                    <h4 class="text-lg font-bold mb-2 flex items-center gap-2 gradient-heading">
+                                        <i class="fas fa-chart-line text-cyan-400"></i>
+                                        Areas of Improvement
+                                    </h4>
+                                    <p id="improvementText" class="text-gray-200 leading-relaxed text-sm"></p>
+                                </div>
+                            </div>
+
+                            <!-- New Interview Button - Smaller width -->
+                            <div class="text-center mt-8">
+                                <button id="newInterviewBtn" class="bg-gradient-to-r from-[#667eea] to-[#764ba2] text-white px-10 py-3 rounded-xl font-bold text-base hover:shadow-lg hover:shadow-purple-500/30 transition-all duration-300">
+                                    Start New Interview
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="index.js"></script>
+</body>
+
+</html>
