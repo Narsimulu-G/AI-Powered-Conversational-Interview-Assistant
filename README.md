@@ -199,8 +199,4 @@ Press `Ctrl+C` in each terminal to stop its server.
 - **AI question or feedback fails:** Check the Google Gemini API key and the backend terminal for errors.
 - **Interviewer audio is unavailable:** Check the Murf API key and device volume. Browser speech may be used as a fallback.
 
-## Security
 
-Do not commit `backend/.env`, API keys, virtual environments, or log files. Make sure `.gitignore` excludes them before pushing to GitHub.
-
-If an API key is accidentally pushed, revoke it with its provider and create a replacement.
