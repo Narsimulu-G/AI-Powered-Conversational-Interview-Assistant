@@ -357,7 +357,10 @@ function stopRecording() {
 
 // ========== API FUNCTIONS ==========
 
-const startInterviewApiUrl = "http://127.0.0.1:5000/start-interview";
+const API_BASE_URL = ["localhost", "127.0.0.1"].includes(window.location.hostname)
+    ? "http://127.0.0.1:5000"
+    : "";
+const startInterviewApiUrl = `${API_BASE_URL}/start-interview`;
 
 
 async function startInterview() {
@@ -368,6 +371,7 @@ async function startInterview() {
     try {
         const response = await fetch(startInterviewApiUrl, {
             method: "POST",
+            credentials: "include",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ subject: currentSubject })
         });
@@ -405,7 +409,7 @@ async function startInterview() {
     }
 }
 
-const submitAnswerApiUrl = "http://127.0.0.1:5000/submit-answer";
+const submitAnswerApiUrl = `${API_BASE_URL}/submit-answer`;
 
 
 async function submitAnswer() {
@@ -429,6 +433,7 @@ async function submitAnswer() {
     try {
         const response = await fetch(submitAnswerApiUrl, {
             method: "POST",
+            credentials: "include",
             body: formData
         });
         
@@ -500,7 +505,7 @@ async function endInterview() {
     await getFeedback();
 }
 
-const getFeedbackApiUrl = "http://127.0.0.1:5000/get-feedback";
+const getFeedbackApiUrl = `${API_BASE_URL}/get-feedback`;
 
 async function getFeedback() {
     showFeedbackSection();
@@ -510,6 +515,7 @@ async function getFeedback() {
     try {
         const response = await fetch(getFeedbackApiUrl, {
             method: "POST",
+            credentials: "include",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({})
         });

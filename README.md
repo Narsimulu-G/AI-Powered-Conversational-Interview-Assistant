@@ -93,11 +93,14 @@ flowchart TD
 AI-Powered-Conversational-Interview-Assistant/
 ├── backend/
 │   ├── app.py
+│   ├── requirements.txt
 │   └── .env                 # Local API keys; do not commit
 ├── frontend/
 │   ├── index.html
 │   └── index.js
 ├── venv/                    # Local Python environment; do not commit
+├── render.yaml              # Render deployment blueprint
+├── .python-version          # Python version used for deployment
 ├── .gitignore
 └── README.md
 ```
@@ -182,6 +185,20 @@ python -m http.server 8000 --directory frontend
 Open the application at [http://127.0.0.1:8000](http://127.0.0.1:8000).
 
 Press `Ctrl+C` in each terminal to stop its server.
+
+## Deploy to Render
+
+The repository includes a Render Blueprint (`render.yaml`) that deploys the frontend and Flask API together as one Python web service.
+
+1. Push the deployment files to the `main` branch on GitHub.
+2. Sign in to [Render](https://render.com/) and choose **New → Blueprint**.
+3. Connect the `Narsimulu-G/AI-Powered-Conversational-Interview-Assistant` repository and select the `main` branch.
+4. Review the Blueprint and provide `GOOGLE_API_KEY`, `MURF_API_KEY`, and `ASSEMBLYAI_API_KEY` when Render prompts for them. The Blueprint generates `FLASK_SECRET_KEY` for the app.
+5. Create the Blueprint and wait for the deploy to finish. Open the `onrender.com` URL shown on the service page.
+
+The included Blueprint selects Render's free web service plan. Free services spin down after 15 minutes without traffic, so the first visit after inactivity can take about a minute to load. AI and speech providers may have their own usage limits or charges. See [Render's free service limitations](https://render.com/docs/free).
+
+Interview state is kept in memory for the active service process. It is isolated between browser sessions, but active interviews are cleared if the service restarts or spins down; this deployment does not save interview history permanently.
 
 ## API Endpoints
 

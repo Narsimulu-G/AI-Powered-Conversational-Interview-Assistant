@@ -1,4 +1,4 @@
-from flask import Flask,request,jsonify,Response,stream_with_context
+from flask import Flask,request,jsonify,Response,stream_with_context,send_from_directory,session
 from flask_cors import CORS
 from dotenv import load_dotenv
 from langchain.chat_models import init_chat_model
@@ -9,6 +9,9 @@ import os
 import requests
 import tempfile
 import json
+import time
+import threading
+import uuid
 from urllib.parse import quote
 
 load_dotenv()
@@ -17,7 +20,6 @@ GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
 MURF_API_KEY = os.getenv("MURF_API_KEY")
 ASSEMBLYAI_API_KEY = os.getenv("ASSEMBLYAI_API_KEY")
 aai.settings.api_key = ASSEMBLYAI_API_KEY
-checkpointer = InMemorySaver()
 model = init_chat_model(
     "google_genai:gemini-3.5-flash-lite",
     api_key=GOOGLE_API_KEY,
@@ -25,17 +27,9 @@ model = init_chat_model(
     retries=0
 )
 
-agent = create_agent(
-    model=model,
-    tools=[],
-    checkpointer=checkpointer
-)
-
-question_count = 0
-current_subject = ""
-current_question = ""
-interview_history = []
-thread_id = "interview_session"
+interview_sessions = {}
+interview_sessions_lock = threading.Lock()
+FRONTEND_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend")
 
 INTERVIEW_PROMPT = """You are Natalie, a friendly and conversational interviewer conducting a natural {subject} interview.
 
@@ -67,7 +61,43 @@ FEEDBACK_PROMPT = """Based on our complete interview conversation, provide detai
 
 
 app = Flask(__name__)
-CORS(app, expose_headers=['X-Question-Number', 'X-Interview-Complete'])
+app.config.update(
+    SECRET_KEY=os.getenv("FLASK_SECRET_KEY") or os.urandom(32),
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE", "false").lower() == "true",
+)
+CORS(
+    app,
+    origins=["http://127.0.0.1:8000", "http://localhost:8000"],
+    supports_credentials=True,
+    expose_headers=["X-Interview-Question", "X-Question-Number", "X-Interview-Complete"],
+)
+
+
+def get_interview_state():
+    interview_id = session.get("interview_id")
+    if not interview_id:
+        interview_id = uuid.uuid4().hex
+        session["interview_id"] = interview_id
+
+    now = time.time()
+    with interview_sessions_lock:
+        expired = [key for key, value in interview_sessions.items() if now - value["updated_at"] > 4 * 60 * 60]
+        for key in expired:
+            interview_sessions.pop(key, None)
+
+        state = interview_sessions.setdefault(interview_id, {
+            "interview_id": interview_id,
+            "question_count": 0,
+            "subject": "",
+            "current_question": "",
+            "history": [],
+            "agent": None,
+            "updated_at": now,
+        })
+        state["updated_at"] = now
+        return state
 
 
 def stream_audio(text):
@@ -146,14 +176,14 @@ def is_clarification_request(text):
     return any(phrase in text for phrase in clarification_phrases)
 
 
-def interview_transcript(include_pending_question=True):
-    transcript = [dict(entry) for entry in interview_history]
-    if include_pending_question and current_question and (
-        not transcript or transcript[-1]["question_number"] != question_count
+def interview_transcript(state, include_pending_question=True):
+    transcript = [dict(entry) for entry in state["history"]]
+    if include_pending_question and state["current_question"] and (
+        not transcript or transcript[-1]["question_number"] != state["question_count"]
     ):
         transcript.append({
-            "question_number": question_count,
-            "question": current_question,
+            "question_number": state["question_count"],
+            "question": state["current_question"],
             "answer": "",
         })
     return transcript
@@ -162,25 +192,24 @@ def interview_transcript(include_pending_question=True):
 
 @app.route("/start-interview", methods=["POST"])
 def start_interview():
-    global question_count, current_subject, current_question, interview_history, checkpointer, agent
+    state = get_interview_state()
     data = request.json
-    current_subject = data.get("subject", "Python")
-    question_count = 1
-    current_question = ""
-    interview_history = []
-    checkpointer = InMemorySaver()
-    agent = create_agent(
+    state["subject"] = data.get("subject", "Python")
+    state["question_count"] = 1
+    state["current_question"] = ""
+    state["history"] = []
+    state["agent"] = create_agent(
         model=model,
         tools=[],
-        checkpointer=checkpointer
+        checkpointer=InMemorySaver()
     )
-    config = {"configurable": {"thread_id": thread_id}}
-    formatted_prompt = INTERVIEW_PROMPT.format(subject=current_subject)
+    config = {"configurable": {"thread_id": state["interview_id"]}}
+    formatted_prompt = INTERVIEW_PROMPT.format(subject=state["subject"])
     try:
-        response = agent.invoke({
+        response = state["agent"].invoke({
             "messages": [
                 {"role": "system", "content": formatted_prompt},
-                {"role": "user", "content": f"Start the interview with a warm greeting and ask the first question about {current_subject}. Keep it SHORT (1-2 sentences)."}
+                {"role": "user", "content": f"Start the interview with a warm greeting and ask the first question about {state['subject']}. Keep it SHORT (1-2 sentences)."}
             ]
         }, config=config)
     except Exception as exc:
@@ -190,12 +219,27 @@ def start_interview():
         app.logger.exception("Could not start interview")
         return jsonify({"error": "The AI service could not start the interview. Check the backend logs and API configuration."}), 502
     question = response["messages"][-1].text
-    current_question = question
-    print(f"\n[Question {question_count}] {question}")
+    state["current_question"] = question
+    print(f"\n[Question {state['question_count']}] {question}")
     try:
         return with_question_header(stream_audio(question), question)
     except requests.RequestException as exc:
         return audio_error_response(exc, question)
+
+
+@app.route("/", methods=["GET"])
+def serve_frontend():
+    return send_from_directory(FRONTEND_DIR, "index.html")
+
+
+@app.route("/healthz", methods=["GET"])
+def health_check():
+    return jsonify({"status": "ok"})
+
+
+@app.route("/<path:asset_path>", methods=["GET"])
+def serve_frontend_asset(asset_path):
+    return send_from_directory(FRONTEND_DIR, asset_path)
 
 def speech_to_text(audio_path):
   """Convert audio file to text using AssemblyAI"""
@@ -214,7 +258,9 @@ def speech_to_text(audio_path):
 @app.route("/submit-answer", methods=["POST"])
 def submit_answer():
     """Process user's answer and generate next question"""
-    global question_count, current_question
+    state = get_interview_state()
+    if state["agent"] is None:
+        return jsonify({"error": "Start an interview before submitting an answer."}), 409
 
     answer = (request.form.get("answer") or "").strip()
     audio_file = request.files.get("audio")
@@ -238,18 +284,18 @@ def submit_answer():
     if not answer or answer.strip() == "":
         answer = "[Candidate provided a verbal response]"
     
-    config = {"configurable": {"thread_id": thread_id}}
+    config = {"configurable": {"thread_id": state["interview_id"]}}
 
     if is_clarification_request(answer):
         try:
-            response = agent.invoke({"messages": [{
+            response = state["agent"].invoke({"messages": [{
                 "role": "user",
                 "content": (
-                    f"The candidate is asking you to clarify question {question_count} of 5. "
-                    f"The question they heard was: {current_question}\n\n"
+                    f"The candidate is asking you to clarify question {state['question_count']} of 5. "
+                    f"The question they heard was: {state['current_question']}\n\n"
                     f"Their request was: {answer}\n\n"
                     f"Acknowledge briefly, then ask the SAME question number again using simpler, "
-                    f"clearer wording about {current_subject}. Do not answer for the candidate, "
+                    f"clearer wording about {state['subject']}. Do not answer for the candidate, "
                     "do not move to another question, and do not count this request as an answer. "
                     "Ask only the rephrased question, in at most two short sentences."
                 )
@@ -258,37 +304,37 @@ def submit_answer():
             app.logger.exception("Could not rephrase the current interview question")
             return jsonify({"error": "The AI could not rephrase this question. Please try again."}), 502
 
-        current_question = response["messages"][-1].text
-        print(f"\n[Question {question_count} clarified] {current_question}")
+        state["current_question"] = response["messages"][-1].text
+        print(f"\n[Question {state['question_count']} clarified] {state['current_question']}")
         try:
-            audio_response = with_question_header(stream_audio(current_question), current_question)
-            audio_response.headers["X-Question-Number"] = str(question_count)
+            audio_response = with_question_header(stream_audio(state["current_question"]), state["current_question"])
+            audio_response.headers["X-Question-Number"] = str(state["question_count"])
             return audio_response
         except requests.RequestException as exc:
-            return audio_error_response(exc, current_question, question_number=question_count)
+            return audio_error_response(exc, state["current_question"], question_number=state["question_count"])
 
-    print(f"[Answer {question_count}] {answer}")
-    interview_history.append({
-        "question_number": question_count,
-        "question": current_question,
+    print(f"[Answer {state['question_count']}] {answer}")
+    state["history"].append({
+        "question_number": state["question_count"],
+        "question": state["current_question"],
         "answer": answer,
     })
     
-    if question_count >= 5:
+    if state["question_count"] >= 5:
         try:
-            response = agent.invoke({
+            response = state["agent"].invoke({
                 "messages": [{
                     "role": "user",
-                    "content": f"The candidate's answer to question 5 was: {answer}\n\nBriefly acknowledge this actual answer and let them know the {current_subject} interview is complete. Keep it short."
+                    "content": f"The candidate's answer to question 5 was: {answer}\n\nBriefly acknowledge this actual answer and let them know the {state['subject']} interview is complete. Keep it short."
                 }]
             }, config=config)
         except Exception:
             app.logger.exception("Could not close the interview")
-            interview_history.pop()
+            state["history"].pop()
             return jsonify({"error": "The AI could not close the interview. Check the backend log and retry."}), 502
         
         closing_message = response["messages"][-1].text
-        current_question = ""
+        state["current_question"] = ""
         print(f"\n[Closing] {closing_message}")
         
         try:
@@ -298,54 +344,56 @@ def submit_answer():
         except requests.RequestException as exc:
             return audio_error_response(exc, closing_message, complete=True)
     
-    answered_question = question_count
-    next_question = question_count + 1
+    answered_question = state["question_count"]
+    next_question = state["question_count"] + 1
     
-    prompt = f"""The candidate just answered question {answered_question} in the {current_subject} interview.
+    prompt = f"""The candidate just answered question {answered_question} in the {state['subject']} interview.
 
 Their actual answer was: {answer}
 Do NOT assume or make up anything beyond that answer.
 
 Now ask question {next_question} of 5:
 1. Briefly acknowledge what they ACTUALLY said (1 sentence) - quote their exact words if needed
-2. Ask your next question about {current_subject}, building on their REAL response (1-2 sentences). Do not change subjects.
+2. Ask your next question about {state['subject']}, building on their REAL response (1-2 sentences). Do not change subjects.
 3. If they said "I don't know" or gave a wrong answer, acknowledge that and ask something simpler
 4. Keep the TOTAL response under 3 sentences
 
 Be conversational but CONCISE. Only reference what they truly said."""
     
     try:
-        response = agent.invoke({"messages": [{"role": "user", "content": prompt}]}, config=config)
+        response = state["agent"].invoke({"messages": [{"role": "user", "content": prompt}]}, config=config)
     except Exception:
-        question_count = answered_question
-        interview_history.pop()
+        state["history"].pop()
         app.logger.exception("Could not generate the next interview question")
         return jsonify({"error": "The AI did not return the next question. Check the backend log, then try submitting your answer again."}), 502
     
-    question_count = next_question
+    state["question_count"] = next_question
     question = response["messages"][-1].text
-    current_question = question
-    print(f"\n[Question {question_count}] {question}")
+    state["current_question"] = question
+    print(f"\n[Question {state['question_count']}] {question}")
     
     try:
         audio_response = with_question_header(stream_audio(question), question)
-        audio_response.headers['X-Question-Number'] = str(question_count)
+        audio_response.headers['X-Question-Number'] = str(state["question_count"])
         return audio_response
     except requests.RequestException as exc:
-        return audio_error_response(exc, question, question_number=question_count)
+        return audio_error_response(exc, question, question_number=state["question_count"])
 
 
 @app.route("/get-feedback", methods=["POST"])
 def get_feedback():
     """Generate detailed interview feedback"""
-    transcript = interview_transcript()
-    config = {"configurable": {"thread_id": thread_id}}
+    state = get_interview_state()
+    transcript = interview_transcript(state)
+    if state["agent"] is None:
+        return jsonify({"error": "Start an interview before requesting feedback.", "transcript": transcript}), 409
+    config = {"configurable": {"thread_id": state["interview_id"]}}
     try:
-        response = agent.invoke({
+        response = state["agent"].invoke({
             "messages": [
             {
                 "role": "user", 
-                "content": f"{FEEDBACK_PROMPT}\n\nReview our {current_subject} interview conversation and provide detailed feedback. Interview transcript: {json.dumps(transcript, ensure_ascii=False)}"
+                "content": f"{FEEDBACK_PROMPT}\n\nReview our {state['subject']} interview conversation and provide detailed feedback. Interview transcript: {json.dumps(transcript, ensure_ascii=False)}"
             }
             ]
         }, config=config)
@@ -362,4 +410,9 @@ def get_feedback():
     return jsonify({"success": True, "feedback": feedback, "transcript": transcript})
 
 
-app.run(debug=True, port=5000)
+if __name__ == "__main__":
+    app.run(
+        host="0.0.0.0",
+        port=int(os.getenv("PORT", "5000")),
+        debug=os.getenv("FLASK_DEBUG", "false").lower() == "true",
+    )
